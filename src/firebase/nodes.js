@@ -2,8 +2,8 @@
 //TRUE POSTAVI ZA LOGIN U ZAVISNOSTI ZELIS LI AUTOMATSKI
 //ROOT_RESTORAN PROMENI
 //DATUM APK I TO JE TO
-
-export const ROOT_RESTORAN = "PicerijaBordo";
+//AUTOLOGIN U RAR FAJLU! 
+export const ROOT_RESTORAN = "PARK";
 export const APP_SETTINGS = "AppSettings";
 export const CURRENCY = "currency";
 export const KITCHEN_ORDERS_TOGETHER = "kitchenOrdersTogether";
