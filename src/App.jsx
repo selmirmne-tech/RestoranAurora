@@ -133,8 +133,9 @@ const sections = [
 const auth = getAuth();
 
 const [phone, setPhone] = useState("");
-const [phoneCountry, setPhoneCountry] = useState("BA");
+const [phoneCountry, setPhoneCountry] = useState(null);
 const [isCountryMenuOpen, setIsCountryMenuOpen] = useState(false);
+const phoneCountrySelectedManually = useRef(false);
 const [info, setInfo] = useState("");
 const [sent, setSent] = useState(false);
 const [sent1, setSent1] = useState(false);
@@ -146,7 +147,9 @@ useEffect(() => {
   fetch("https://ipapi.co/json/", { signal: controller.signal })
     .then((response) => response.ok ? response.json() : null)
     .then((location) => {
-      if (location?.country_code && phoneCountries.some((country) => country.code === location.country_code)) {
+      if (!phoneCountrySelectedManually.current
+        && location?.country_code
+        && phoneCountries.some((country) => country.code === location.country_code)) {
         setPhoneCountry(location.country_code);
       }
     })
@@ -379,8 +382,12 @@ const handleSubmit1 = async () => {
   }
 
   try {
-    const selectedCountry = phoneCountries.find((country) => country.code === phoneCountry) || phoneCountries[0];
+    const selectedCountry = phoneCountries.find((country) => country.code === phoneCountry);
     const localNumber = phone.trim();
+    if (!selectedCountry && !localNumber.startsWith("+")) {
+      showToast("Sačekajte prepoznavanje države ili je izaberite ručno.", "error");
+      return;
+    }
     const internationalNumber = localNumber.startsWith("+")
       ? localNumber
       : `${selectedCountry.dial} ${localNumber}`;
@@ -388,7 +395,7 @@ const handleSubmit1 = async () => {
 
     await set(newRequestRef, {
       phone: internationalNumber,
-      phoneCountry: selectedCountry.code,
+      phoneCountry: selectedCountry?.code || "",
       info: info.trim(),
       timestamp: Date.now(),
     });
@@ -2124,16 +2131,20 @@ const faqs = [
                 <button
                   type="button"
                   className="trial-country-trigger"
-                  aria-label={`Država i pozivni broj: ${phoneCountries.find((country) => country.code === phoneCountry)?.name || "Bosna i Hercegovina"}`}
+                  aria-label={phoneCountries.find((country) => country.code === phoneCountry)
+                    ? `Država i pozivni broj: ${phoneCountries.find((country) => country.code === phoneCountry).name}`
+                    : "Država nije prepoznata. Izaberite državu ručno."}
                   aria-expanded={isCountryMenuOpen}
                   onClick={() => setIsCountryMenuOpen((open) => !open)}
                 >
-                  <img
-                    className="trial-country-flag"
-                    src={`https://flagcdn.com/w40/${phoneCountry.toLowerCase()}.png`}
-                    alt=""
-                  />
-                  <span>({phoneCountries.find((country) => country.code === phoneCountry)?.dial || "+387"})</span>
+                  {phoneCountry ? <>
+                    <img
+                      className="trial-country-flag"
+                      src={`https://flagcdn.com/w40/${phoneCountry.toLowerCase()}.png`}
+                      alt=""
+                    />
+                    <span>({phoneCountries.find((country) => country.code === phoneCountry)?.dial})</span>
+                  </> : <span>Odaberi</span>}
                   <span className="trial-country-chevron">▾</span>
                 </button>
                 {isCountryMenuOpen && (
@@ -2145,6 +2156,7 @@ const faqs = [
                         aria-selected={phoneCountry === country.code}
                         key={country.code}
                         onClick={() => {
+                          phoneCountrySelectedManually.current = true;
                           setPhoneCountry(country.code);
                           setIsCountryMenuOpen(false);
                         }}
