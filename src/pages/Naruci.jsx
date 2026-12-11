@@ -5,6 +5,7 @@ import { completeOrderRef, menuRestoran, ordersRestoran, voiceUsageRef } from ".
 import * as N from "../firebase/nodes";
 import CartModal from "../components/CartModal";
 import { Check, Mic, Minus, Plus, RotateCcw, X } from "lucide-react";
+import { sendNewOrderPush } from "../utils/kitchenNotifications";
 import { displayVoiceTranscript, inferVoiceQuantity, resolveVoiceOrder } from "../utils/voiceOrder";
 import { useCurrency } from "../contexts/CurrencyContext";
 
@@ -1062,6 +1063,9 @@ const confirmOrder = async () => {
             created: transaction.committed,
             existingSameOrder: !transaction.committed,
         });
+        if (transaction.committed) {
+            void sendNewOrderPush(orderData);
+        }
         finishAcceptedOrder();
 
     } catch (e) {

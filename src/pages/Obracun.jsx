@@ -1119,14 +1119,15 @@ export default function Obracun() {
               </div>
               <span style={{ fontSize: 12.5, color: "#64748b" }}>Broj stavki: <strong>{currentDailyItems.length}</strong></span>
             </div>
-            <div style={{ overflowX: "auto" }}>
-              <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "auto" }}>
+            <div style={{ overflowX: "auto", WebkitOverflowScrolling: "touch" }}>
+              <style>{`.daily-accounting-grid th, .daily-accounting-grid td { border: 1px solid #cbd5e1; }`}</style>
+              <table className="daily-accounting-grid" style={{ width: "100%", minWidth: 850, borderCollapse: "collapse", tableLayout: "auto" }}>
                 {tableHeader(false)}
                 <tbody>
                   {displayedDailyItems.map((item, index) => (
                     <tr key={item.id} style={{ background: index % 2 ? "#f8fafc" : "white" }}>
                       <td style={{ ...cell, textAlign: "center" }}>{index + 1}</td>
-                      <td style={{ ...cell, fontWeight: 600, overflowWrap: "anywhere", whiteSpace: "normal" }}>{item.naziv}</td>
+                      <td style={{ ...cell, minWidth: 160, fontWeight: 600, overflowWrap: "normal", wordBreak: "normal", whiteSpace: "normal" }}>{item.naziv}</td>
                       <td style={{ ...cell, textAlign: "center" }}>{item.jedinica_mjere}</td>
                       <td style={{ ...cell, textAlign: "center" }}>{formatQuantity(item.stanje_prethodno)}</td>
                       <td style={{ ...cell, textAlign: "center", fontWeight: 700, color: "#0284c7" }}>{formatQuantity(item.novo)}</td>

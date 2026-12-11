@@ -2,6 +2,7 @@ import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate } from
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { child, get, onValue } from "firebase/database";
 import { onAuthStateChanged } from "firebase/auth";
+import { onMessage } from "firebase/messaging";
 
 import Login from "./pages/Login";
 import Dashboard from "./pages/Dashboard";
@@ -19,9 +20,15 @@ import Uslovi from "./pages/Uslovi";
 import Politika from "./pages/Politika";
 import QrMenu from "./pages/QrMenu";
 import { appUpdateRestoran, infoConnected, usersRestoran } from "./firebase/refs";
-import { auth } from "./firebase/config";
+import { auth, getMessagingSafe } from "./firebase/config";
 import { APP_VERSION } from "./config/appVersion";
 import { CurrencyProvider } from "./contexts/CurrencyContext";
+import {
+  isNewOrderTitle,
+  markOrderNotifiedFromFcm,
+  playNewOrderSound,
+  showSingleWebNotification,
+} from "./utils/kitchenNotifications";
 
 const getUser = () => {
   try {
@@ -285,6 +292,58 @@ useEffect(() => {
     window.removeEventListener("user-login", syncUser);
   };
 }, []);
+
+  useEffect(() => {
+    if (!firebaseAuthReady || !firebaseAuthUid || !user) return undefined;
+    let unsubMessage = null;
+    let cancelled = false;
+
+    getMessagingSafe().then((messaging) => {
+      if (cancelled || !messaging) return;
+      unsubMessage = onMessage(messaging, (payload) => {
+        const title = payload?.data?.title || payload?.notification?.title || "Nova narudžba";
+        const body = payload?.data?.body || payload?.notification?.body || "";
+        const type = payload?.data?.type || "";
+        const orderId = payload?.data?.orderId || "";
+        const department = payload?.data?.department || "";
+        const isNewOrder = type === "new_order" || isNewOrderTitle(title);
+
+        if (isNewOrder) {
+          const cleanPath = window.location.pathname.replace(/\/+$/, "").toLowerCase();
+          const onKitchenScreen = cleanPath === "/kitchen" || cleanPath.endsWith("/kitchen");
+          const visible = document.visibilityState === "visible";
+          const role = user?.titula || "";
+          const roleAllowed =
+            (role === "Kuhinja" && (!department || department === "food")) ||
+            (role === "Sank" && (!department || department === "drinks"));
+
+          if (!onKitchenScreen || !visible || !roleAllowed) return;
+          if (!markOrderNotifiedFromFcm(orderId, title, body)) return;
+
+          if (navigator.vibrate) navigator.vibrate([0, 400, 200, 400]);
+          void playNewOrderSound();
+          void showSingleWebNotification({ title, body, url: "/kitchen" });
+          window.dispatchEvent(
+            new CustomEvent("kitchen-new-order-fcm", {
+              detail: { orderId, title, body, department },
+            })
+          );
+          return;
+        }
+
+        void showSingleWebNotification({
+          title,
+          body: body || "Vaša narudžba je spremna!",
+          url: "/Racuni",
+        });
+      });
+    });
+
+    return () => {
+      cancelled = true;
+      if (typeof unsubMessage === "function") unsubMessage();
+    };
+  }, [firebaseAuthReady, firebaseAuthUid, user]);
 
   return (
     <BrowserRouter>

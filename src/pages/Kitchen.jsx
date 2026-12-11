@@ -40,6 +40,14 @@ import { sentenceCase } from "./animationText";
 
 import * as N from "../firebase/nodes";
 import { useCurrency } from "../contexts/CurrencyContext";
+import {
+  getDepartmentItemsBody as getKitchenDepartmentBody,
+  isKitchenAudioUnlocked,
+  markOrderNotifiedFromRtdb,
+  playNewOrderSound,
+  showSingleWebNotification,
+  unlockKitchenAudio,
+} from "../utils/kitchenNotifications";
 
 import { ChefHat, Trash2, X } from "lucide-react";
 
@@ -175,6 +183,61 @@ const [deletingOrderId, setDeletingOrderId] = useState(null);
     JSON.parse(localStorage.getItem("user")) || {};
 
   const userRole = currentUser?.titula || "";
+  const userRoleRef = useRef(userRole);
+  userRoleRef.current = userRole;
+  const [latestOrderAlert, setLatestOrderAlert] = useState(null);
+  const latestOrderAlertTimerRef = useRef(null);
+  const [audioReady, setAudioReady] = useState(() => isKitchenAudioUnlocked());
+  const [notifPermission, setNotifPermission] = useState(() =>
+    typeof window !== "undefined" && "Notification" in window
+      ? Notification.permission
+      : "unsupported"
+  );
+
+  const showLatestOrderBanner = (alertObj) => {
+    clearTimeout(latestOrderAlertTimerRef.current);
+    setLatestOrderAlert(alertObj);
+    latestOrderAlertTimerRef.current = setTimeout(() => {
+      setLatestOrderAlert(null);
+    }, 8000);
+  };
+
+  useEffect(() => {
+    const handleUnlock = async () => {
+      const unlocked = await unlockKitchenAudio();
+      if (unlocked) setAudioReady(true);
+    };
+    const handleFcmNewOrder = (event) => {
+      const detail = event?.detail;
+      if (!detail) return;
+      showLatestOrderBanner({
+        orderId: detail.orderId || "",
+        title: detail.title || "Nova narudžba",
+        body: detail.body || "",
+      });
+    };
+    window.addEventListener("pointerdown", handleUnlock, { passive: true });
+    window.addEventListener("keydown", handleUnlock, { passive: true });
+    window.addEventListener("kitchen-new-order-fcm", handleFcmNewOrder);
+    return () => {
+      clearTimeout(latestOrderAlertTimerRef.current);
+      window.removeEventListener("pointerdown", handleUnlock);
+      window.removeEventListener("keydown", handleUnlock);
+      window.removeEventListener("kitchen-new-order-fcm", handleFcmNewOrder);
+    };
+  }, []);
+
+  const enableKitchenAlerts = async () => {
+    await unlockKitchenAudio();
+    await playNewOrderSound();
+    setAudioReady(isKitchenAudioUnlocked());
+    if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "default") {
+      try {
+        const perm = await Notification.requestPermission();
+        setNotifPermission(perm);
+      } catch { }
+    }
+  };
 
   useEffect(() => {
     if (ordersTogether) {
@@ -680,17 +743,55 @@ const getWaitMinutes = (order, nowTs) => {
         if (newOrders.length > 0) {
           let anyFood = false;
           let anyDrinks = false;
+          let latestNotif = null;
+          const activeRole = userRoleRef.current;
+          const isKuhinja = activeRole === "Kuhinja";
+          const isSank = activeRole === "Sank";
+          const screenVisible = typeof document !== "undefined" && document.visibilityState === "visible";
+
           for (const no of newOrders) {
             const types = Array.isArray(no.itemTypes) ? no.itemTypes : [];
             const hasF = types.length === 0 || types.some((t) => t !== "drinks");
             const hasD = types.some((t) => t === "drinks");
             if (hasF) anyFood = true;
             if (hasD) anyDrinks = true;
+
+            if (screenVisible && (isKuhinja || isSank)) {
+              const relevant = ordersTogetherRef.current
+                ? (hasF || hasD)
+                : (isKuhinja ? hasF : hasD);
+              if (relevant) {
+                const waiter = String(no.orderPersonName || "").trim();
+                const notifTitle = waiter ? `Nova narudžba od ${waiter}` : "Nova narudžba";
+                const notifBody = ordersTogetherRef.current
+                  ? String(no.name || "")
+                  : getKitchenDepartmentBody(no, isKuhinja ? "food" : "drinks");
+                if (markOrderNotifiedFromRtdb(no.orderId, notifTitle, notifBody)) {
+                  latestNotif = {
+                    orderId: no.orderId,
+                    title: notifTitle,
+                    body: notifBody,
+                  };
+                }
+              }
+            }
           }
+
+          if (latestNotif) {
+            showLatestOrderBanner(latestNotif);
+            if (navigator.vibrate) navigator.vibrate([0, 400, 200, 400]);
+            void playNewOrderSound();
+            void showSingleWebNotification({
+              title: latestNotif.title,
+              body: latestNotif.body,
+              url: "/kitchen",
+            });
+          }
+
           if (anyFood) {
             setKitchenFlash(true);
             setTimeout(() => setKitchenFlash(false), 1000);
-            if (userRole === "Kuhinja") {
+            if (activeRole === "Kuhinja") {
               setSelectedDepartment(ordersTogetherRef.current ? "all" : "food");
               setShowDeletedOrders(false);
               setSelectedOrder(null);
@@ -699,7 +800,7 @@ const getWaitMinutes = (order, nowTs) => {
           if (anyDrinks) {
             setBarFlash(true);
             setTimeout(() => setBarFlash(false), 1000);
-            if (userRole === "Sank") {
+            if (activeRole === "Sank") {
               setSelectedDepartment(ordersTogetherRef.current ? "all" : "drinks");
               setShowDeletedOrders(false);
               setSelectedOrder(null);
@@ -1361,6 +1462,71 @@ const getWaitMinutes = (order, nowTs) => {
   }}
 >
    <style>{`@keyframes kitchenOrderSheetIn { from { transform: translateY(28px); opacity: .7; } to { transform: translateY(0); opacity: 1; } }`}</style>
+      {(userRole === "Kuhinja" || userRole === "Sank") && (!audioReady || notifPermission === "default") && (
+        <div style={{ display: "flex", justifyContent: "center", marginBottom: 10, flexShrink: 0 }}>
+          <button
+            type="button"
+            onClick={enableKitchenAlerts}
+            style={{
+              background: "#105c49",
+              color: "#ffffff",
+              border: "1.5px solid rgba(255,255,255,0.45)",
+              borderRadius: 999,
+              padding: "7px 14px",
+              fontSize: 12,
+              fontWeight: 800,
+              cursor: "pointer",
+              boxShadow: "0 4px 12px rgba(0,0,0,0.18)",
+            }}
+          >
+            🔔 Uključi zvuk i obavještenja za nove narudžbe
+          </button>
+        </div>
+      )}
+      {latestOrderAlert && (
+        <div
+          role="status"
+          style={{
+            background: "linear-gradient(135deg, #f59e0b, #d97706)",
+            color: "#ffffff",
+            borderRadius: 14,
+            padding: "10px 14px",
+            marginBottom: 10,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 10,
+            boxShadow: "0 8px 22px rgba(0,0,0,0.22)",
+            flexShrink: 0,
+          }}
+        >
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontWeight: 900, fontSize: 14 }}>{latestOrderAlert.title}</div>
+            {latestOrderAlert.body && (
+              <div style={{ fontSize: 12, opacity: 0.95, whiteSpace: "pre-line", marginTop: 2 }}>
+                {latestOrderAlert.body}
+              </div>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => setLatestOrderAlert(null)}
+            style={{
+              background: "rgba(0,0,0,0.22)",
+              color: "#ffffff",
+              border: "none",
+              borderRadius: 8,
+              width: 28,
+              height: 28,
+              cursor: "pointer",
+              fontWeight: 900,
+              flexShrink: 0,
+            }}
+          >
+            ✕
+          </button>
+        </div>
+      )}
       {(() => {
         const kitchenCount = orders.map((o) => filterOrderForDepartment(o, "food")).filter(Boolean).length;
         const barCount = orders.map((o) => filterOrderForDepartment(o, "drinks")).filter(Boolean).length;

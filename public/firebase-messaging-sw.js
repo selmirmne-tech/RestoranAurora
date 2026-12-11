@@ -31,6 +31,19 @@ firebase.initializeApp({
 
 const messaging = firebase.messaging();
 
+const isNewOrderTitle = (title) => {
+  if (!title) return false;
+  const lower = String(title).trim().toLowerCase();
+  return (
+    lower.startsWith("nova narudžba") ||
+    lower.startsWith("nova narudzba") ||
+    lower.startsWith("new order") ||
+    lower.startsWith("neue bestellung") ||
+    lower.startsWith("nouvelle commande") ||
+    lower.startsWith("porosi e re")
+  );
+};
+
 // =====================================================
 // BACKGROUND PUSH
 // =====================================================
@@ -51,23 +64,46 @@ messaging.onBackgroundMessage((payload) => {
     payload?.notification?.body ||
     "Imate novu narudžbu";
 
-  self.registration.showNotification(title, {
-    body,
-    icon: "/icon-192.png",
-    badge: "/badge.png",
+  const isNewOrder =
+    payload?.data?.type === "new_order" ||
+    isNewOrderTitle(title);
 
-    vibrate: [0, 400, 200, 400],
+  return self.clients
+    .matchAll({
+      type: "window",
+      includeUncontrolled: true,
+    })
+    .then(async (windowClients) => {
+      if (isNewOrder) {
+        // Nove narudžbe se oglašavaju SAMO kada je korisnik na ekranu kuhinje (/kitchen)
+        const kitchenVisible = windowClients.some(
+          (client) =>
+            client.url.includes("/kitchen") &&
+            client.visibilityState === "visible"
+        );
+        if (!kitchenVisible) {
+          return;
+        }
+      }
 
-    requireInteraction: true,
+      try {
+        const existing = await self.registration.getNotifications();
+        existing.forEach((n) => n.close());
+      } catch (_) {}
 
-    tag: "restaurant-order",
-
-    renotify: true,
-
-    data: {
-      url: "/kitchen",
-    },
-  });
+      return self.registration.showNotification(title, {
+        body,
+        icon: "/icon-192.png",
+        badge: "/badge.png",
+        vibrate: [0, 400, 200, 400],
+        requireInteraction: true,
+        tag: "restaurant-order",
+        renotify: true,
+        data: {
+          url: isNewOrder ? "/kitchen" : "/Racuni",
+        },
+      });
+    });
 });
 
 // =====================================================
