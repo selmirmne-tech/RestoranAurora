@@ -1571,7 +1571,7 @@ const getWaitMinutes = (order, nowTs) => {
                 transition: "all 0.2s ease",
               }}
             >
-              <span>{ordersTogether ? "SVE" : "Kuhinja"}</span>
+              <span>{ordersTogether ? "Narudžbe" : "Kuhinja"}</span>
               <span
                 style={{
                   position: "absolute",
