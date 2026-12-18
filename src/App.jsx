@@ -918,7 +918,7 @@ const faqs = [
           <div className="flow-video">
            <iframe
   src="https://player.vimeo.com/video/1232456821?autoplay=1&muted=1&loop=1&background=1&autopause=0"
-  title="Konobar unosi porudžbinu"
+  title="Konobar unosi narudžbu"
   allow="autoplay; fullscreen; picture-in-picture"
   allowFullScreen
 />
@@ -933,11 +933,11 @@ const faqs = [
           </span>
 
           <h3>
-            Konobar unosi porudžbinu
+            Konobar unosi narudžbu
           </h3>
 
           <p>
-            Konobar bira sto i artikle na telefonu ili tabletu i šalje narudžbu.
+            Konobar bira artikle na telefonu ili tabletu i šalje narudžbu.
           </p>
 
         </div>
