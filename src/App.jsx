@@ -66,6 +66,57 @@ const phoneCountries = [
   { code: "US", name: "Sjedinjene Američke Države", dial: "+1", flag: "🇺🇸" },
 ];
 
+function CountryPicker({ phoneCountry, setPhoneCountry, isCountryMenuOpen, setIsCountryMenuOpen, phoneCountrySelectedManually }) {
+  return (
+              <div className="trial-country-picker">
+                <button
+                  type="button"
+                  className="trial-country-trigger"
+                  aria-label={phoneCountries.find((country) => country.code === phoneCountry)
+                    ? `Država i pozivni broj: ${phoneCountries.find((country) => country.code === phoneCountry).name}`
+                    : "Država nije prepoznata. Izaberite državu ručno."}
+                  aria-expanded={isCountryMenuOpen}
+                  onClick={() => setIsCountryMenuOpen((open) => !open)}
+                >
+                  {phoneCountry ? <>
+                    <img
+                      className="trial-country-flag"
+                      src={`https://flagcdn.com/w40/${phoneCountry.toLowerCase()}.png`}
+                      alt=""
+                    />
+                    <span>({phoneCountries.find((country) => country.code === phoneCountry)?.dial})</span>
+                  </> : <span>Odaberi</span>}
+                  <span className="trial-country-chevron">▾</span>
+                </button>
+                {isCountryMenuOpen && (
+                  <div className="trial-country-menu" role="listbox" aria-label="Izaberi državu">
+                    {phoneCountries.map((country) => (
+                      <button
+                        type="button"
+                        role="option"
+                        aria-selected={phoneCountry === country.code}
+                        key={country.code}
+                        onClick={() => {
+                          phoneCountrySelectedManually.current = true;
+                          setPhoneCountry(country.code);
+                          setIsCountryMenuOpen(false);
+                        }}
+                      >
+                        <img
+                          className="trial-country-flag"
+                          src={`https://flagcdn.com/w40/${country.code.toLowerCase()}.png`}
+                          alt=""
+                        />
+                        <span>{country.name}</span>
+                        <span>({country.dial})</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+  );
+}
+
 function App() {
   const [activeSection, setActiveSection] = useState("pocetna");
 const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
@@ -337,8 +388,15 @@ const handleSubmit = async () => {
   try {
     const newRequestRef = push(ref(db, "PRIJAVE"));
 
+    const selectedCountry = phoneCountries.find((country) => country.code === phoneCountry);
+    const localNumber = phone.trim();
+    if (!selectedCountry && !localNumber.startsWith("+")) {
+      showToast("Izaberite državu i pozivni broj.", "error");
+      return;
+    }
     await set(newRequestRef, {
-      phone: phone.trim(),
+      phone: localNumber.startsWith("+") ? localNumber : `${selectedCountry.dial} ${localNumber}`,
+      phoneCountry: selectedCountry?.code || "",
       info: info.trim(),
       timestamp: Date.now(),
     });
@@ -562,12 +620,22 @@ const faqs = [
 
   {
     q: "Da li mogu koristiti postojeći tablet ili telefon?",
-    a: "Da. Aplikacija radi na Android uređajima koji ispunjavaju minimalne tehničke zahtjeve."
+    a: "Možete pristupiti i preko web verzije. Javite nam koje uređaje koristite pa ćemo provjeriti pristup i zajedno proći prvu narudžbu."
   },
 
   {
     q: "Da li je moguće prilagoditi aplikaciju mom restoranu?",
     a: "Da. Moguće je prilagoditi meni, kategorije, korisnička prava i dodatne funkcionalnosti prema vašim potrebama."
+  },
+
+  {
+    q: "Da li aplikacija zamjenjuje fiskalnu kasu?",
+    a: "Ne. Narudžba iz aplikacije stiže šanku ili kuhinji. Pri naplati artikle ručno unosite u fiskalnu kasu."
+  },
+
+  {
+    q: "Ko unosi meni i koliko traje proba?",
+    a: "Besplatno unosimo artikle i cijene sa fotografije menija i obučavamo ekipu. Početak probe dogovaramo s vama. Proba traje sedam dana bez obaveze nastavka."
   },
 
   {
@@ -577,7 +645,7 @@ const faqs = [
 
   {
     q: "Koji su načini plaćanja?",
-    a: "Plaćanje se vrši bankovnim transferom. Preko aplikacije koju koristite od banke ili u vašoj banci navodite IBAN i ime primaoca koje ćete dobiti ako budete zadovoljni probnim periodom. Možete odabrati jednokratnu kupovinu ili mjesečnu pretplatu. Koju god da odaberete, pružamo kontinuiranu tehničku podršku i održavanje u skladu s potrebama vašeg poslovanja."
+    a: "Mjesečna pretplata je 39 €, a godišnja 399 €. Plaćanje je bankovnim transferom. Nakon odluke dobićete uputstva za uplatu. Ako uplaćujete iz BiH, provjerite uslove sa svojom bankom."
   }
 ];
 
@@ -756,14 +824,12 @@ const faqs = [
   <div className="hero-content">
 
     <h1>
-      <span>Vaš restoran organizovan</span>
-      <span>do posljednjeg detalja</span>
+      <span>Narudžba ide na šank.</span>
+      <span>Konobar do sljedećeg stola.</span>
     </h1>
 
     <p>
-      Narudžbine, stanje pića, QR meni i svakodnevno
-      <br className="desktop-break" />
-      poslovanje u jednom sistemu
+      Pošaljite fotografiju menija ili cjenovnika. Besplatno unosimo artikle i cijene, podešavamo aplikaciju i obučavamo vašu ekipu. Isprobajte je sedam dana u svom lokalu, bez obaveze nastavka.
     </p>
 
     <div className="hero-buttons">
@@ -772,7 +838,7 @@ const faqs = [
         className="hero-button"
         onClick={openTrialDialog}
       >
-        Isprobaj besplatno
+        Dogovorite besplatnu prezentaciju
       </button>
 
     </div>
@@ -780,7 +846,7 @@ const faqs = [
   </div>
 
   <div className="hero-bottom-text">
-    SOFTVER ZA UGOSTITELJE
+    VAŠ RESTORAN · SOFTVER ZA UGOSTITELJE
   </div>
 
 </section>
@@ -805,7 +871,7 @@ const faqs = [
     </p>
 	
 	<p>
-      Vlasnik koji analizira poslovanje nema pojma odakle da počne i kako uopšte da se snađe u toj džungli.
+      Vlasniku je važno da tokom smjene vidi šta je naručeno, šta je spremno i kakav je promet.
        
     </p>
 	
@@ -831,9 +897,8 @@ const faqs = [
       {/*Ovdje ide teekst "RJESENJE" */}
     </span>
 
-    <h2>
-      Savršeno usklađen sistem koji spaja cio restoran!
-    </h2>
+    <h2>Od stola do šanka ili kuhinje</h2>
+    <p className="saas-section-intro">Pogledajte tok jedne narudžbe na dva uređaja. Konobar je šalje sa stola, a ekipa na šanku ili u kuhinji odmah vidi šta treba pripremiti.</p>
 
  
 	
@@ -872,7 +937,7 @@ const faqs = [
           </h3>
 
           <p>
-            Porudžbina se unosi direktno u sistem, brzo i bez papira.
+            Konobar bira sto i artikle na telefonu ili tabletu i šalje narudžbu.
           </p>
 
         </div>
@@ -908,12 +973,10 @@ const faqs = [
             KORAK 02
           </span>
 
-          <h3>
-            Kuhinja prima porudžbinu
-          </h3>
+          <h3>Šank ili kuhinja prima narudžbu</h3>
 
           <p>
-            Porudžbina odmah stiže u kuhinju, bez dodatnog prepisivanja.
+            Narudžba se prikazuje ekipi na drugom uređaju čim je konobar pošalje.
           </p>
 
         </div>
@@ -935,7 +998,7 @@ const faqs = [
           <div className="flow-video">
          <iframe
   src="https://player.vimeo.com/video/1232469575?autoplay=1&muted=1&loop=1&background=1&autopause=0"
-  title="Vlasnik prati poslovanje"
+  title="Konobar dobija obavijest o spremnom jelu"
   allow="autoplay; fullscreen; picture-in-picture"
   allowFullScreen
 />
@@ -1009,7 +1072,7 @@ const faqs = [
   className="start-button"
   onClick={openTrialDialog}
 >
-  Isprobaj odmah
+  Dogovorite besplatnu prezentaciju
 </button>
 
     <p>
@@ -1017,11 +1080,11 @@ const faqs = [
     </p>
 
     <p>
-      Konobar unosi porudžbine za sekund, kuhinja ih dobija odmah a vlasnik može da sedi na plaži i isprati svaki detalj restorana.
+      Vlasnik može provjeriti promet smjene i pregledati poslovanje na svom uređaju.
     </p>
 
     <p>
-      Sa ovim softverom restoran postaje organizovan bolje nego bilo koja pljačka banke na svetu.
+      Pri naplati artikle ručno unosite u fiskalnu kasu. Za rad aplikacije potrebna je internet veza.
     </p>
 
 
@@ -1152,74 +1215,56 @@ const faqs = [
 
 
 {/* kako-zapoceti */}
-<section id="kako-zapoceti" className="content-section start-section">
-  <div className="section-container start-container">
+<section id="kako-zapoceti" className="content-section onboarding-section">
+  <div className="onboarding-inner">
+    <header className="onboarding-header">
+      <span className="onboarding-eyebrow">Kako početi</span>
+      <h2>Kako izgleda prva smjena?</h2>
+      <p>Od dogovora do prve narudžbe, uz besplatnu pripremu i obuku vaše ekipe.</p>
+    </header>
 
+    <div className="onboarding-grid">
+      <article className="onboarding-card">
+        <div className="onboarding-card-top">
+          <span className="onboarding-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M10.5 18.5h3"/></svg>
+          </span>
+          <span className="onboarding-index">1</span>
+        </div>
+        <h3>Ostavite broj telefona</h3>
+        <p>Javljamo vam se i dogovaramo termin besplatne prezentacije. Ako meni još nije spreman, možemo početi s nekoliko primjera.</p>
+      </article>
 
-<span className="section-label">
-  {/*Ovdje ide teekst "KAKO_ZAPOCETI" */}
-</span>
+      <article className="onboarding-card">
+        <div className="onboarding-card-top">
+          <span className="onboarding-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="3" width="16" height="18" rx="2.5"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>
+          </span>
+          <span className="onboarding-index">2</span>
+        </div>
+        <h3>Mi pripremamo meni</h3>
+        <p>Pošaljite fotografiju menija. Besplatno unosimo artikle i cijene, a postavke zatim provjeravamo zajedno s vama.</p>
+      </article>
 
-<h2>
-  Kako započeti za nekoliko minuta
-</h2>
-
-<p className="start-intro">
-  Bez komplikovanog podešavanja. Napravite nekoliko jednostavnih koraka
-  i odmah počnite koristiti sistem.
-</p>
-
-<div className="start-steps">
-
-  <div className="start-step">
-    <div className="start-number">01</div>
-    <div className="start-content">
-      <h3>Probajte besplatno</h3>
-      <p>Dobijate 7 dana potpunog pristupa.</p>
+      <article className="onboarding-card">
+        <div className="onboarding-card-top">
+          <span className="onboarding-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8 12 2.7 2.7 5.5-5.5"/></svg>
+          </span>
+          <span className="onboarding-index">3</span>
+        </div>
+        <h3>Ekipa šalje prvu narudžbu</h3>
+        <p>Prolazimo slanje narudžbe, prijem na šanku i pregled pazara. Nakon obuke dogovaramo početak sedmodnevne probe.</p>
+      </article>
     </div>
-  </div>
 
-  <div className="start-arrow">
-    <span>↓</span>
-  </div>
-
-  <div className="start-step">
-    <div className="start-number">02</div>
-    <div className="start-content">
-      <h3>Podesite svoj lokal</h3>
-      <p>Unesite jelovnik i osnovne podatke.</p>
+    <div className="onboarding-action">
+      <button type="button" className="onboarding-button" onClick={openTrialDialog}>
+        Dogovorite besplatnu prezentaciju
+        <span aria-hidden="true">→</span>
+      </button>
+      <p>Besplatna priprema i obuka · 7 dana probe</p>
     </div>
-  </div>
-
-  <div className="start-arrow">
-    <span>↓</span>
-  </div>
-
-  <div className="start-step">
-    <div className="start-number">03</div>
-    <div className="start-content">
-      <h3>Počnite da radite</h3>
-      <p>Konobari, kuhinja i administracija koriste isti sistem.</p>
-    </div>
-  </div>
-
-</div>
-
- <div className="start-arrow">
-    <span>↓</span>
-  </div>
-
-<button
-  className="start-button"
-  onClick={openTrialDialog}
->
-  Isprobaj odmah
-</button>
- 
-
- 
-
-
   </div>
 </section>
 
@@ -1310,7 +1355,7 @@ const faqs = [
         </h3>
 
         <p className="price">
-          39€ <span>/ mjesec</span>
+          39 € <span>/ mjesec</span>
         </p>
 
         <p className="desc">
@@ -1345,13 +1390,13 @@ const faqs = [
         </h3>
 
         <p className="price">
-          399€ <span className="old-price">468€</span>
+          399 € <span className="old-price">468 €</span>
         </p>
 
         <p className="desc">
           Uključeno: potpuni pristup svim funkcijama,
           korištenje sistema bez ograničenja i podrška
-          tokom cijele godine. Uštedite 69€ u odnosu
+          tokom cijele godine. Uštedite 69 € u odnosu
           na mjesečnu pretplatu.
         </p>
 
@@ -1855,7 +1900,8 @@ const faqs = [
    <div className="contact-form-card">
 
   <div className="contact-form-heading">
-    <h3>Unesite podatke</h3>
+    <h3>Dogovorite prikaz za svoj lokal</h3>
+    <p className="saas-form-intro">Ostavite broj da dogovorimo termin. Fotografiju menija možete poslati naknadno. Priprema i obuka su besplatne.</p>
     
   </div>
 
@@ -1869,22 +1915,28 @@ const faqs = [
           <div className="contact-field">
             <label>Broj telefona</label>
 
-            <input
-              type="tel"
-              placeholder="Unesite broj telefona"
-              value={phone}
-              autoComplete="tel"
-              inputMode="tel"
-              onChange={(e) => {
-                const value = e.target.value.replace(/[^\d+]/g, "");
-                setPhone(value);
-              }}
-            />
+            <div className="trial-phone-field contact-phone-field">
+              <CountryPicker
+                phoneCountry={phoneCountry}
+                setPhoneCountry={setPhoneCountry}
+                isCountryMenuOpen={isCountryMenuOpen}
+                setIsCountryMenuOpen={setIsCountryMenuOpen}
+                phoneCountrySelectedManually={phoneCountrySelectedManually}
+              />
+              <input
+                type="tel"
+                placeholder="Broj telefona"
+                value={phone}
+                autoComplete="tel-national"
+                inputMode="tel"
+                onChange={(e) => setPhone(e.target.value.replace(/[^\d+]/g, ""))}
+              />
+            </div>
           </div>
 
 
           <div className="contact-field">
-            <label>Ime restorana</label>
+            <label>Naziv lokala (opciono)</label>
 
             <input
               type="text"
@@ -1900,7 +1952,7 @@ const faqs = [
             className="contact-submit"
             onClick={handleSubmit}
           >
-            Pošalji prijavu
+            Želim prikaz
           </button>
 
 
@@ -2085,16 +2137,15 @@ const faqs = [
           <div className="trial-modal-top">
 
             <div className="trial-modal-badge">
-              7 DANA BESPLATNO
+              BESPLATNA PREZENTACIJA
             </div>
 
             <h2>
-              Isprobaj Vaš Restoran aplikaciju
+              Dogovorite besplatnu prezentaciju
             </h2>
 
             <p>
-              Pogledaj kako tvoj restoran može raditi
-              jednostavnije, brže i organizovanije.
+              Ostavite broj telefona da dogovorimo termin. Fotografiju menija možete poslati naknadno, a unos i obuka su besplatni.
             </p>
 
           </div>
@@ -2127,52 +2178,13 @@ const faqs = [
             </label>
 
             <div className="trial-phone-field">
-              <div className="trial-country-picker">
-                <button
-                  type="button"
-                  className="trial-country-trigger"
-                  aria-label={phoneCountries.find((country) => country.code === phoneCountry)
-                    ? `Država i pozivni broj: ${phoneCountries.find((country) => country.code === phoneCountry).name}`
-                    : "Država nije prepoznata. Izaberite državu ručno."}
-                  aria-expanded={isCountryMenuOpen}
-                  onClick={() => setIsCountryMenuOpen((open) => !open)}
-                >
-                  {phoneCountry ? <>
-                    <img
-                      className="trial-country-flag"
-                      src={`https://flagcdn.com/w40/${phoneCountry.toLowerCase()}.png`}
-                      alt=""
-                    />
-                    <span>({phoneCountries.find((country) => country.code === phoneCountry)?.dial})</span>
-                  </> : <span>Odaberi</span>}
-                  <span className="trial-country-chevron">▾</span>
-                </button>
-                {isCountryMenuOpen && (
-                  <div className="trial-country-menu" role="listbox" aria-label="Izaberi državu">
-                    {phoneCountries.map((country) => (
-                      <button
-                        type="button"
-                        role="option"
-                        aria-selected={phoneCountry === country.code}
-                        key={country.code}
-                        onClick={() => {
-                          phoneCountrySelectedManually.current = true;
-                          setPhoneCountry(country.code);
-                          setIsCountryMenuOpen(false);
-                        }}
-                      >
-                        <img
-                          className="trial-country-flag"
-                          src={`https://flagcdn.com/w40/${country.code.toLowerCase()}.png`}
-                          alt=""
-                        />
-                        <span>{country.name}</span>
-                        <span>({country.dial})</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
+              <CountryPicker
+                phoneCountry={phoneCountry}
+                setPhoneCountry={setPhoneCountry}
+                isCountryMenuOpen={isCountryMenuOpen}
+                setIsCountryMenuOpen={setIsCountryMenuOpen}
+                phoneCountrySelectedManually={phoneCountrySelectedManually}
+              />
               <input
                 type="tel"
                 placeholder="Broj telefona"
@@ -2188,7 +2200,7 @@ const faqs = [
 
 
             <label>
-              Naziv restorana
+              Naziv lokala (opciono)
               
             </label>
 
@@ -2205,7 +2217,7 @@ const faqs = [
   className="trial-submit"
   onClick={handleSubmit1}
 >
-  Započni besplatni test
+  Želim prikaz
 </button>
 
           </div>
@@ -2232,8 +2244,7 @@ const faqs = [
   </h2>
 
   <p>
-    Hvala vam na prijavi. Sada možete preuzeti
-    aplikaciju Vaš Restoran i započeti testiranje.
+    Hvala vam na prijavi. Javićemo vam se da dogovorimo prezentaciju, pripremu menija i početak sedmodnevne probe.
   </p>
 
 <a
@@ -2284,10 +2295,7 @@ const faqs = [
 
 
 
-  <p>
-    Nakon preuzimanja otvorite APK datoteku
-    i potvrdite instalaciju na svom telefonu.
-  </p>
+  <p>Pristup aplikaciji možete otvoriti kada s našim timom dogovorite početak probe.</p>
 
 </div>
 
